@@ -228,6 +228,9 @@ tmp/obj/dist/%.o: %.c
 	$(EMCC) $(CFLAGS_DIST) $(WASQLITE_DEFINES) $^ -c -o $@
 
 
+# fts5-html.c includes lexbor headers.
+tmp/obj/debug/fts5-html.o tmp/obj/dist/fts5-html.o: | $(LEXBOR_PATH)/CMakeLists.txt
+
 ## debug
 .PHONY: clean-debug
 clean-debug:
