@@ -98,6 +98,21 @@ describe('cipher', function() {
         await b.sqlite3.close(db);
       });
 
+      it('should delete the file system', async function() {
+        const a = await connect();
+        let db = await a.sqlite3.open_v2('gone.db', undefined, VFS_NAME);
+        await a.sqlite3.exec(db, `${KEY_SQL}; CREATE TABLE t(x); INSERT INTO t VALUES (1);`);
+        await a.sqlite3.close(db);
+        await a.vfs.close();
+        await a.vfs.delete();
+
+        const b = await connect({ reset: false });
+        db = await b.sqlite3.open_v2('gone.db', undefined, VFS_NAME);
+        await b.sqlite3.exec(db, KEY_SQL);
+        expect(await query(b.sqlite3, db, 'SELECT count(*) FROM sqlite_schema')).toEqual([[0]]);
+        await b.sqlite3.close(db);
+      });
+
       it('should provide the FTS5 tokenizers', async function() {
         const a = await connect();
         const db = await a.sqlite3.open_v2('fts.db', undefined, VFS_NAME);
