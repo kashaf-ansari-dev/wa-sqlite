@@ -124,7 +124,10 @@ static int libvfs_xOpen(sqlite3_vfs* pVfs, const char* zName, sqlite3_file* pFil
 
   VFS* pVfsExt = (VFS*)pVfs;
   sqlite3_io_methods* pMethods = (sqlite3_io_methods*)sqlite3_malloc(sizeof(sqlite3_io_methods));
-  pMethods->iVersion = 2;
+  // Fork: a wrapping VFS (SQLite3MultipleCiphers) forwards the shm methods
+  // whenever iVersion >= 2, even when they are NULL here. Report version 1
+  // without them so SQLite never attempts shared-memory WAL.
+  pMethods->iVersion = (pVfsExt->methodMask & (1 << xShmMap)) ? 2 : 1;
 #define METHOD(NAME) pMethods->NAME = (pVfsExt->methodMask & (1 << NAME)) ? libvfs_##NAME : NULL
   METHOD(xClose);
   METHOD(xRead);

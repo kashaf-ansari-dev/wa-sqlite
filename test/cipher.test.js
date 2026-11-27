@@ -74,6 +74,28 @@ describe('cipher', function() {
         await c.sqlite3.close(db);
       });
 
+      // The VFSs here have no shared memory, so WAL must be refused unless
+      // locking_mode is already exclusive. A database that slips into WAL
+      // crashes in the cipher shim's xShmMap the next time it is opened.
+      it('should reopen after requesting WAL before exclusive locking', async function() {
+        const setup = `
+          ${KEY_SQL};
+          PRAGMA journal_mode = WAL;
+          PRAGMA locking_mode = exclusive;`;
+        const a = await connect();
+        let db = await a.sqlite3.open_v2('wal.db', undefined, VFS_NAME);
+        await a.sqlite3.exec(db, setup);
+        await a.sqlite3.exec(db, `CREATE TABLE t(x); INSERT INTO t VALUES (1); UPDATE t SET x = 2;`);
+
+        // No close: the worker is terminated, as on a page reload.
+        const b = await connect({ reset: false });
+        db = await b.sqlite3.open_v2('wal.db', undefined, VFS_NAME);
+        await b.sqlite3.exec(db, setup);
+        expect(await query(b.sqlite3, db, 'PRAGMA journal_mode')).not.toEqual([['wal']]);
+        expect(await query(b.sqlite3, db, 'SELECT x FROM t')).toEqual([[2]]);
+        await b.sqlite3.close(db);
+      });
+
       it('should provide the FTS5 tokenizers', async function() {
         const a = await connect();
         const db = await a.sqlite3.open_v2('fts.db', undefined, VFS_NAME);
