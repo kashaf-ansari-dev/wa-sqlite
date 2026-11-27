@@ -5,9 +5,10 @@ name: wa-sqlite CI
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "main" ]
+  workflow_dispatch:
 
 env:
   EM_VERSION: 3.1.61
@@ -65,6 +66,9 @@ jobs:
         version: ${{env.EM_VERSION}}
         actions-cache-folder: ${{env.EM_CACHE_FOLDER}}
     - run: emcc -v
+
+    # The Makefile unpacks dependency zips with bsdtar.
+    - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
 
     - name: Test WASM build
       run: |

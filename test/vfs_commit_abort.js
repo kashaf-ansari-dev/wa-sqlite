@@ -59,6 +59,13 @@ export function vfs_commit_abort({ build }) {
           expect(aborted.error !== undefined).toBe(synchronous === 'full');
 
           if (synchronous === 'normal' && lockingMode === 'exclusive') {
+            // Fork: SQLite3MultipleCiphers cannot be built with batch atomic
+            // writes, and this recovery path depends on them.
+            const options = (await exec(a, 'PRAGMA compile_options')).rows.flat();
+            if (!options.includes('ENABLE_BATCH_ATOMIC_WRITE')) {
+              pending('requires SQLITE_ENABLE_BATCH_ATOMIC_WRITE');
+            }
+
             // The lock is never released, so the first commit after the
             // abort is known fails, and the view is reloaded then.
             await a({ type: 'settle' });
