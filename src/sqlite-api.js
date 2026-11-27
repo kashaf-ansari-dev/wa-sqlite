@@ -482,6 +482,18 @@ export function Factory(Module) {
     };
   })();
 
+  // Fork: not part of upstream wa-sqlite.
+  sqlite3.last_insert_rowid = (function() {
+    const fname = 'sqlite3_last_insert_rowid';
+    const f = Module.cwrap(fname, ...decl('n:n'));
+    return function(db) {
+      verifyDatabase(db);
+      const lo32 = f(db);
+      const hi32 = Module.getTempRet0();
+      return cvt32x2AsSafe(lo32, hi32);
+    };
+  })();
+
   sqlite3.libversion = (function() {
     const fname = 'sqlite3_libversion';
     const f = Module.cwrap(fname, ...decl(':s'));
@@ -554,6 +566,19 @@ export function Factory(Module) {
     verifyDatabase(db);
     Module.progress_handler(db, nProgressOps, handler, userData);
   };;
+
+  // Fork: register the bundled FTS5 tokenizers (better_trigram, html) on a
+  // connection. They look up the FTS5 API with a query, so this can do
+  // VFS I/O and must be awaited. On an encrypted database call it after
+  // the key is set.
+  sqlite3.register_extensions = async function(db) {
+    verifyDatabase(db);
+    for (const fname of ['sqlite3Fts5BetterTrigramInit', 'sqlite3Fts5HtmlInit']) {
+      const result = await Module.ccall(fname, 'number', ['number'], [db], { async });
+      check(fname, result, db);
+    }
+    return SQLite.SQLITE_OK;
+  };
 
   sqlite3.reset = (function() {
     const fname = 'sqlite3_reset';

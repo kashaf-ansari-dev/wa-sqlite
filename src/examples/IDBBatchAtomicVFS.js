@@ -96,6 +96,18 @@ export class IDBBatchAtomicVFS extends WebLocksMixin(FacadeVFS) {
   close() {
     return this.#idb.close();
   }
+
+  /**
+   * Fork: delete the IndexedDB database. Call close() first.
+   */
+  async delete() {
+    const factory = await this.options.getIDBFactory();
+    await new Promise((resolve, reject) => {
+      const request = factory.deleteDatabase(this.options.idbName ?? this.name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
   
   async isReady() {
     await super.isReady();

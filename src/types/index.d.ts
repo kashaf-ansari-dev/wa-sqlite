@@ -563,6 +563,14 @@ declare interface SQLiteAPI {
   get_autocommit(db: number): number;
 
   /**
+   * Get the rowid of the most recent successful INSERT (fork addition)
+   * @see https://www.sqlite.org/c3ref/last_insert_rowid.html
+   * @param db database pointer
+   * @returns rowid
+   */
+  last_insert_rowid(db: number): number;
+
+  /**
    * Get SQLite library version
    * @see https://www.sqlite.org/c3ref/libversion.html
    * @returns version string, e.g. '3.35.5'
@@ -620,6 +628,15 @@ declare interface SQLiteAPI {
    * @param userData
    */
   progress_handler<T = any>(db: number, nProgressOps: number, handler: (userData: T) => number|Promise<number>, userData: T): void;
+
+  /**
+   * Register the bundled FTS5 tokenizers (better_trigram, html) on a
+   * connection (fork addition). On an encrypted database, call this
+   * after the key is set.
+   * @param db database pointer
+   * @returns Promise resolving to `SQLITE_OK` (rejects on error)
+   */
+  register_extensions(db: number): Promise<number>;
 
   /**
    * Reset a prepared statement object

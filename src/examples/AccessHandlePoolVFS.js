@@ -32,6 +32,13 @@ const DEFAULT_CAPACITY = 6;
  * private file system, navigator.storage.getDirectory().
  */
 
+// Fork: OPFS throws when the origin is out of space. Report that to SQLite
+// as an error code so the connection stays usable.
+function toErrorCode(e, code) {
+  console.error(e);
+  return e?.name === 'QuotaExceededError' ? VFS.SQLITE_FULL : code;
+}
+
 /**
  * This VFS uses the updated Access Handle API with all synchronous methods
  * on FileSystemSyncAccessHandle (instead of just read and write). It will
@@ -132,10 +139,14 @@ export class AccessHandlePoolVFS extends FacadeVFS {
   jClose(fileId) {
     const file = this.#mapIdToFile.get(fileId);
     if (file) {
-      file.accessHandle.flush();
       this.#mapIdToFile.delete(fileId);
-      if (file.flags & VFS.SQLITE_OPEN_DELETEONCLOSE) {
-        this.#deletePath(file.path);
+      try {
+        file.accessHandle.flush();
+        if (file.flags & VFS.SQLITE_OPEN_DELETEONCLOSE) {
+          this.#deletePath(file.path);
+        }
+      } catch (e) {
+        return toErrorCode(e, VFS.SQLITE_IOERR_CLOSE);
       }
     }
     return VFS.SQLITE_OK;
@@ -149,14 +160,18 @@ export class AccessHandlePoolVFS extends FacadeVFS {
    */
   jRead(fileId, pData, iOffset) {
     const file = this.#mapIdToFile.get(fileId);
-    const nBytes = file.accessHandle.read(
-      pData.subarray(),
-      { at: HEADER_OFFSET_DATA + iOffset });
-    if (nBytes < pData.byteLength) {
-      pData.fill(0, nBytes, pData.byteLength);
-      return VFS.SQLITE_IOERR_SHORT_READ;
+    try {
+      const nBytes = file.accessHandle.read(
+        pData.subarray(),
+        { at: HEADER_OFFSET_DATA + iOffset });
+      if (nBytes < pData.byteLength) {
+        pData.fill(0, nBytes, pData.byteLength);
+        return VFS.SQLITE_IOERR_SHORT_READ;
+      }
+      return VFS.SQLITE_OK;
+    } catch (e) {
+      return toErrorCode(e, VFS.SQLITE_IOERR_READ);
     }
-    return VFS.SQLITE_OK;
   }
 
   /**
@@ -167,10 +182,14 @@ export class AccessHandlePoolVFS extends FacadeVFS {
    */
   jWrite(fileId, pData, iOffset) {
     const file = this.#mapIdToFile.get(fileId);
-    const nBytes = file.accessHandle.write(
-      pData.subarray(),
-      { at: HEADER_OFFSET_DATA + iOffset });
-    return nBytes === pData.byteLength ? VFS.SQLITE_OK : VFS.SQLITE_IOERR;
+    try {
+      const nBytes = file.accessHandle.write(
+        pData.subarray(),
+        { at: HEADER_OFFSET_DATA + iOffset });
+      return nBytes === pData.byteLength ? VFS.SQLITE_OK : VFS.SQLITE_IOERR;
+    } catch (e) {
+      return toErrorCode(e, VFS.SQLITE_IOERR_WRITE);
+    }
   }
 
   /**
@@ -180,8 +199,12 @@ export class AccessHandlePoolVFS extends FacadeVFS {
    */
   jTruncate(fileId, iSize) {
     const file = this.#mapIdToFile.get(fileId);
-    file.accessHandle.truncate(HEADER_OFFSET_DATA + iSize);
-    return VFS.SQLITE_OK;
+    try {
+      file.accessHandle.truncate(HEADER_OFFSET_DATA + iSize);
+      return VFS.SQLITE_OK;
+    } catch (e) {
+      return toErrorCode(e, VFS.SQLITE_IOERR_TRUNCATE);
+    }
   }
 
   /**
@@ -191,8 +214,12 @@ export class AccessHandlePoolVFS extends FacadeVFS {
    */
   jSync(fileId, flags) {
     const file = this.#mapIdToFile.get(fileId);
-    file.accessHandle.flush();
-    return VFS.SQLITE_OK;
+    try {
+      file.accessHandle.flush();
+      return VFS.SQLITE_OK;
+    } catch (e) {
+      return toErrorCode(e, VFS.SQLITE_IOERR_FSYNC);
+    }
   }
 
   /**
@@ -202,9 +229,13 @@ export class AccessHandlePoolVFS extends FacadeVFS {
    */
   jFileSize(fileId, pSize64) {
     const file = this.#mapIdToFile.get(fileId);
-    const size = file.accessHandle.getSize() - HEADER_OFFSET_DATA;
-    pSize64.setBigInt64(0, BigInt(size), true);
-    return VFS.SQLITE_OK;
+    try {
+      const size = file.accessHandle.getSize() - HEADER_OFFSET_DATA;
+      pSize64.setBigInt64(0, BigInt(size), true);
+      return VFS.SQLITE_OK;
+    } catch (e) {
+      return toErrorCode(e, VFS.SQLITE_IOERR_FSTAT);
+    }
   }
 
   jSectorSize(fileId) {
@@ -233,13 +264,25 @@ export class AccessHandlePoolVFS extends FacadeVFS {
    * @returns {number}
    */
   jDelete(zName, syncDir) {
-    const path = this.#getPath(zName);
-    this.#deletePath(path);
-    return VFS.SQLITE_OK;
+    try {
+      this.#deletePath(this.#getPath(zName));
+      return VFS.SQLITE_OK;
+    } catch (e) {
+      return toErrorCode(e, VFS.SQLITE_IOERR_DELETE);
+    }
   }
 
   async close() {
     await this.#releaseAccessHandles();
+  }
+
+  /**
+   * Fork: remove every file of this file system. Call close() first.
+   */
+  async delete() {
+    for await (const name of this.#directoryHandle.keys()) {
+      await this.#directoryHandle.removeEntry(name, { recursive: true });
+    }
   }
 
   async isReady() {

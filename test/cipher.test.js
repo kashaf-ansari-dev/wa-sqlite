@@ -78,17 +78,14 @@ describe('cipher', function() {
         const a = await connect();
         const db = await a.sqlite3.open_v2('fts.db', undefined, VFS_NAME);
         await a.sqlite3.exec(db, KEY_SQL);
-        // The init functions query the database, so they can do VFS I/O.
-        for (const init of ['sqlite3Fts5BetterTrigramInit', 'sqlite3Fts5HtmlInit']) {
-          const rc = await a.module.ccall(init, 'number', ['number'], [db], { async: true });
-          expect(rc).toEqual(0);
-        }
+        await a.sqlite3.register_extensions(db);
         await a.sqlite3.exec(db, `
           CREATE VIRTUAL TABLE f USING fts5(body, tokenize='html better_trigram');
           INSERT INTO f VALUES ('<p class="needle">hello <b>wonderful</b> world</p>');
         `);
         expect(await query(a.sqlite3, db, `SELECT count(*) FROM f WHERE f MATCH 'onderf'`)).toEqual([[1]]);
         expect(await query(a.sqlite3, db, `SELECT count(*) FROM f WHERE f MATCH 'needle'`)).toEqual([[0]]);
+        expect(await a.sqlite3.last_insert_rowid(db)).toEqual(1);
         await a.sqlite3.close(db);
       });
     });
