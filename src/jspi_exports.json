@@ -9,5 +9,8 @@
   "sqlite3_prepare_v3",
   "sqlite3_prepare16_v3",
   "sqlite3_reset",
-  "sqlite3_step"
+  "sqlite3_step",
+
+  "sqlite3Fts5BetterTrigramInit",
+  "sqlite3Fts5HtmlInit"
 ]
