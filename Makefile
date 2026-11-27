@@ -7,7 +7,7 @@ SQLITE_TARBALL_URL = https://github.com/utelle/SQLite3MultipleCiphers/releases/d
 BETTER_TRIGRAM_VERSION = 0.0.3
 BETTER_TRIGRAM_URL = https://github.com/streetwriters/sqlite-better-trigram/archive/refs/tags/v$(BETTER_TRIGRAM_VERSION).zip
 
-FTS5_HTML_VERSION = 0.0.4
+FTS5_HTML_VERSION = 0.0.7
 FTS5_HTML_PREFIX = deps/sqlite3-fts5-html-$(FTS5_HTML_VERSION)
 FTS5_HTML_URL = https://github.com/streetwriters/sqlite3-fts5-html/archive/refs/tags/v$(FTS5_HTML_VERSION).zip
 
