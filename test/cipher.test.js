@@ -59,6 +59,8 @@ describe('cipher', function() {
         const b = await connect({ reset: false });
         db = await b.sqlite3.open_v2('enc.db', undefined, VFS_NAME);
         await b.sqlite3.exec(db, KEY_SQL);
+        // Applications set this on every open; it must not fail later on.
+        await b.sqlite3.exec(db, 'PRAGMA page_size = 8192');
         expect(await query(b.sqlite3, db, 'SELECT count(*) FROM t')).toEqual([[ROWS]]);
         expect(await query(b.sqlite3, db, 'PRAGMA integrity_check')).toEqual([['ok']]);
         await b.sqlite3.close(db);

@@ -546,9 +546,11 @@ export class IDBBatchAtomicVFS extends WebLocksMixin(FacadeVFS) {
           switch (key.toLowerCase()) {
             case 'page_size':
               if (file.flags & VFS.SQLITE_OPEN_MAIN_DB) {
-                // Don't allow changing the page size.
+                // Don't allow changing the page size. Fork: ignore the
+                // request instead of failing, as SQLite does for a
+                // database that already has content.
                 if (value && file.metadata.fileSize) {
-                  return VFS.SQLITE_ERROR;
+                  return VFS.SQLITE_OK;
                 }
               }
               break;
